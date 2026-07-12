@@ -1,0 +1,40 @@
+# Virtual environments
+env/
+.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# IDEs
+.vscode/
+
+# Data & Datasets
+data/
+datasets/
+
+# Logs
+logs/*
+!logs/.gitkeep
+
+# Checkpoints
+checkpoints/*
+!checkpoints/.gitkeep
+checkpoints/*/*
+!checkpoints/*/.gitkeep
+
+# Outputs (Images, Comparisons, CSVs)
+outputs/*
+!outputs/.gitkeep
+outputs/*/*
+!outputs/*/.gitkeep
+
+# Previous Experiments
+experiments/
+runs/
+
+# Model weights
+*.pt
+*.pth
+*.pk

@@ -1,0 +1,13 @@
+[theme]
+base = "dark"
+primaryColor = "#667eea"
+backgroundColor = "#0d1117"
+secondaryBackgroundColor = "#161b22"
+textColor = "#c9d1d9"
+borderColor = "#30363d"
+font = "inter"
+
+[server]
+headless = true
+port = 8501
+enableXsrfProtection = false
