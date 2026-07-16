@@ -4,8 +4,8 @@ scripts/run_enhancement.py
 TASK 001 — Complete image enhancement inference pipeline for DrishtiEnhance V1.
 Project : DrishtiAI2 (successor to VisionClearAI / DrishtiAI)
 
-Pipeline
---------
+Pipeline (single image)
+------------------------
 Input Image
   → load_model()        Load DrishtiEnhance V1 onto CPU / CUDA
   → load_image()        Open and validate the input file
@@ -16,10 +16,21 @@ Input Image
   → create_comparison() 3-panel figure: Original | Diff Heatmap | Enhanced
   → benchmark()         Optional speed measurement
 
+Batch Pipeline
+--------------
+Input Directory
+  → process_batch()     Recursively find all supported images, preserve
+                        folder hierarchy, enhance each image, save to the
+                        output directory and write enhancement_summary.csv.
+
 Usage
 -----
+    # Single image
     python scripts/run_enhancement.py --input image.png
     python scripts/run_enhancement.py --input image.jpg --output outputs/enhancement/ --benchmark
+
+    # Batch mode (directory)
+    python scripts/run_enhancement.py --input data/FoggyDriving/images --output outputs/drishtienhance
 
 Supported Formats
 -----------------
@@ -31,6 +42,7 @@ Device
 """
 
 import argparse
+import csv
 import logging
 import sys
 import time
@@ -65,13 +77,15 @@ log = logging.getLogger("DrishtiEnhance")
 # ---------------------------------------------------------------------------
 SUPPORTED_EXTENSIONS = {".png", ".jpg", ".jpeg"}
 DEFAULT_OUTPUT_DIR   = Path("outputs/enhancement")
+BATCH_OUTPUT_DIR     = Path("outputs/drishtienhance")
+CSV_FILENAME         = "enhancement_summary.csv"
 
 
 # ===========================================================================
 # Core Functions
 # ===========================================================================
 
-def load_model(device: torch.device) -> nn.Module:
+def load_model(device: torch.device, weights_path: str = None) -> nn.Module:
     """
     Instantiate DrishtiEnhance V1 and move it to *device*.
 
@@ -79,6 +93,8 @@ def load_model(device: torch.device) -> nn.Module:
     ----------
     device : torch.device
         Target compute device (cpu or cuda).
+    weights_path : str
+        Path to weights file to load.
 
     Returns
     -------
@@ -87,6 +103,14 @@ def load_model(device: torch.device) -> nn.Module:
     """
     log.info("Loading DrishtiEnhance V1 ...")
     model = DrishtiEnhance()
+    if weights_path and Path(weights_path).exists():
+        log.info(f"Loading weights from {weights_path}")
+        checkpoint = torch.load(weights_path, map_location=device)
+        # Handle state dict if it's nested (e.g. from our trainer)
+        if 'model_state_dict' in checkpoint:
+            model.load_state_dict(checkpoint['model_state_dict'])
+        else:
+            model.load_state_dict(checkpoint)
     model.to(device)
     model.eval()
     log.info("Model loaded — %d trainable parameters", count_parameters(model))
@@ -394,6 +418,141 @@ def benchmark(
     return {"avg_ms": avg_ms, "fps": fps, "total_ms": total_ms}
 
 
+def process_batch(input_dir: Path, output_dir: Path, model: nn.Module, device: torch.device) -> dict:
+    """
+    Recursively enhance all supported images under *input_dir*.
+
+    Folder hierarchy is preserved under *output_dir*.  For each image a
+    single enhanced PNG is written; no comparison panels or originals are
+    duplicated in order to keep disk usage minimal for large datasets.
+
+    A CSV summary file (enhancement_summary.csv) is written to *output_dir*
+    upon completion.
+
+    Parameters
+    ----------
+    input_dir : Path
+        Root directory to search recursively for images.
+    output_dir : Path
+        Root output directory.  Sub-directories mirror *input_dir*.
+    model : nn.Module
+        DrishtiEnhance model already loaded and in eval mode.
+    device : torch.device
+        Compute device (cpu or cuda).
+
+    Returns
+    -------
+    dict
+        Summary statistics::
+
+            {
+                "total"    : int,   # images found
+                "success"  : int,   # successfully enhanced
+                "failed"   : int,   # images that raised an exception
+                "avg_ms"   : float, # average inference time (ms)
+                "avg_fps"  : float, # average FPS
+            }
+    """
+    try:
+        from tqdm import tqdm
+    except ImportError:
+        # Graceful fallback: tqdm is optional
+        def tqdm(iterable, **kwargs):  # type: ignore[misc]
+            return iterable
+
+    # ------------------------------------------------------------------
+    # Discover all images
+    # ------------------------------------------------------------------
+    image_paths = sorted(
+        p for p in input_dir.rglob("*")
+        if p.is_file() and p.suffix.lower() in SUPPORTED_EXTENSIONS
+    )
+
+    total   = len(image_paths)
+    success = 0
+    failed  = 0
+    times_ms: list[float] = []
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    csv_path = output_dir / CSV_FILENAME
+
+    log.info("Batch mode: found %d images under %s", total, input_dir)
+    log.info("Output root: %s", output_dir)
+    log.info("CSV summary: %s", csv_path)
+
+    # ------------------------------------------------------------------
+    # CSV setup
+    # ------------------------------------------------------------------
+    csv_fields = [
+        "filename", "input_path", "output_path",
+        "width", "height", "inference_time_ms", "status",
+    ]
+
+    with open(csv_path, "w", newline="", encoding="utf-8") as csv_file:
+        writer = csv.DictWriter(csv_file, fieldnames=csv_fields)
+        writer.writeheader()
+
+        # ------------------------------------------------------------------
+        # Process images
+        # ------------------------------------------------------------------
+        for img_path in tqdm(image_paths, desc="Enhancing", unit="img"):
+            # Compute output path — preserve sub-directory hierarchy
+            try:
+                rel = img_path.relative_to(input_dir)
+            except ValueError:
+                rel = Path(img_path.name)
+
+            out_path = output_dir / rel.with_suffix(".png")
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+
+            row: dict = {
+                "filename"          : img_path.name,
+                "input_path"        : str(img_path),
+                "output_path"       : str(out_path),
+                "width"             : "",
+                "height"            : "",
+                "inference_time_ms" : "",
+                "status"            : "failed",
+            }
+
+            try:
+                pil_img        = load_image(img_path)
+                w, h           = pil_img.size
+                tensor_in      = preprocess(pil_img, device)
+                tensor_out, ms = enhance(model, tensor_in)
+                enhanced_pil   = postprocess(tensor_out)
+                enhanced_pil.save(str(out_path))
+
+                row["width"]             = w
+                row["height"]            = h
+                row["inference_time_ms"] = round(ms, 4)
+                row["status"]            = "success"
+
+                times_ms.append(ms)
+                success += 1
+
+            except Exception as exc:
+                log.warning("Failed [%s]: %s", img_path.name, exc)
+                failed += 1
+
+            writer.writerow(row)
+
+    # ------------------------------------------------------------------
+    # Final statistics
+    # ------------------------------------------------------------------
+    avg_ms  = sum(times_ms) / len(times_ms) if times_ms else 0.0
+    avg_fps = 1000.0 / avg_ms if avg_ms > 0 else 0.0
+
+    return {
+        "total"   : total,
+        "success" : success,
+        "failed"  : failed,
+        "avg_ms"  : avg_ms,
+        "avg_fps" : avg_fps,
+        "csv_path": csv_path,
+    }
+
+
 # ===========================================================================
 # CLI
 # ===========================================================================
@@ -405,26 +564,35 @@ def _parse_args() -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
+            "  # Single image\n"
             "  python run_enhancement.py --input photo.jpg\n"
             "  python run_enhancement.py --input photo.jpg --output outputs/enhancement/ --benchmark\n"
+            "\n"
+            "  # Batch mode (directory)\n"
+            "  python run_enhancement.py --input data/FoggyDriving/images --output outputs/drishtienhance\n"
         ),
     )
     parser.add_argument(
         "--input", "-i",
         required=True,
         type=str,
-        help="Path to input image (.png / .jpg / .jpeg)",
+        help="Path to input image (.png / .jpg / .jpeg) OR a directory for batch mode.",
     )
     parser.add_argument(
-        "--output", "-o",
+        "--output",
         type=str,
-        default=str(DEFAULT_OUTPUT_DIR),
-        help=f"Output directory (default: {DEFAULT_OUTPUT_DIR})",
+        help="Output directory for generated images",
     )
     parser.add_argument(
         "--benchmark",
         action="store_true",
-        help="Run benchmark after inference and print speed results.",
+        help="Run benchmark (speed test) on single images",
+    )
+    parser.add_argument(
+        "--weights",
+        type=str,
+        default="checkpoints/drishtienhance/best.pt",
+        help="Path to trained weights (default: checkpoints/drishtienhance/best.pt)",
     )
     return parser.parse_args()
 
@@ -445,59 +613,93 @@ if __name__ == "__main__":
     print(SEPARATOR)
     print(f"  Device      : {device}")
 
-    # -----------------------------------------------------------------------
-    # Pipeline
-    # -----------------------------------------------------------------------
-    image_path = Path(args.input)
-    output_dir = Path(args.output)
-
-    # 1. Load model
-    model = load_model(device)
-
-    # 2. Load image
-    original_pil = load_image(image_path)
-    w, h = original_pil.size
-    print(f"  Image size  : {w} x {h} px")
-
-    # 3. Preprocess
-    input_tensor = preprocess(original_pil, device)
-
-    # 4. Enhance
-    output_tensor, elapsed_ms = enhance(model, input_tensor)
-
-    # 5. Postprocess
-    enhanced_pil = postprocess(output_tensor)
-
-    # 6. Save
-    saved_paths = save_output(original_pil, enhanced_pil, output_dir)
-
-    # 7. Create comparison (3-panel: Original | Difference Heatmap | Enhanced)
-    comp_path = create_comparison(
-        original_pil,
-        enhanced_pil,
-        output_dir,
-        input_tensor=input_tensor,
-        output_tensor=output_tensor,
-    )
+    input_path = Path(args.input)
 
     # -----------------------------------------------------------------------
-    # Print summary
+    # BATCH MODE — input is a directory
     # -----------------------------------------------------------------------
-    print(f"  Inference   : {elapsed_ms:.2f} ms")
-    print(f"  Output dir  : {output_dir.resolve()}")
-    print(f"  Original    : {saved_paths['original']}")
-    print(f"  Enhanced    : {saved_paths['enhanced']}")
-    print(f"  Comparison  : {comp_path}")
+    if input_path.is_dir():
+        output_dir = Path(args.output) if args.output else BATCH_OUTPUT_DIR
 
-    # -----------------------------------------------------------------------
-    # Optional benchmark
-    # -----------------------------------------------------------------------
-    if args.benchmark:
-        stats = benchmark(model, input_tensor)
+        print(f"  Mode        : Batch")
+        print(f"  Input dir   : {input_path.resolve()}")
+        print(f"  Output dir  : {output_dir.resolve()}")
         print()
-        print(f"  [Benchmark — 50 passes]")
-        print(f"  Avg time    : {stats['avg_ms']:.2f} ms/image")
-        print(f"  FPS         : {stats['fps']:.1f}")
 
-    print(SEPARATOR)
-    print()
+        # Load model once — reused for every image
+        model = load_model(device, args.weights)
+
+        stats = process_batch(input_path, output_dir, model, device)
+
+        print()
+        print(SEPARATOR)
+        print("  BATCH COMPLETE")
+        print(SEPARATOR)
+        print(f"  Total images      : {stats['total']}")
+        print(f"  Successful        : {stats['success']}")
+        print(f"  Failed            : {stats['failed']}")
+        print(f"  Avg inference     : {stats['avg_ms']:.2f} ms/image")
+        print(f"  Avg FPS           : {stats['avg_fps']:.1f}")
+        print(f"  CSV summary       : {stats['csv_path']}")
+        print(SEPARATOR)
+        print()
+
+    # -----------------------------------------------------------------------
+    # SINGLE-IMAGE MODE — input is a file
+    # -----------------------------------------------------------------------
+    else:
+        output_dir = Path(args.output) if args.output else DEFAULT_OUTPUT_DIR
+        image_path = input_path
+
+        print(f"  Mode        : Single image")
+
+        # Load model
+        model = load_model(device, args.weights)
+
+        # 2. Load image
+        original_pil = load_image(image_path)
+        w, h = original_pil.size
+        print(f"  Image size  : {w} x {h} px")
+
+        # 3. Preprocess
+        input_tensor = preprocess(original_pil, device)
+
+        # 4. Enhance
+        output_tensor, elapsed_ms = enhance(model, input_tensor)
+
+        # 5. Postprocess
+        enhanced_pil = postprocess(output_tensor)
+
+        # 6. Save
+        saved_paths = save_output(original_pil, enhanced_pil, output_dir)
+
+        # 7. Create comparison (3-panel: Original | Difference Heatmap | Enhanced)
+        comp_path = create_comparison(
+            original_pil,
+            enhanced_pil,
+            output_dir,
+            input_tensor=input_tensor,
+            output_tensor=output_tensor,
+        )
+
+        # -----------------------------------------------------------------------
+        # Print summary
+        # -----------------------------------------------------------------------
+        print(f"  Inference   : {elapsed_ms:.2f} ms")
+        print(f"  Output dir  : {output_dir.resolve()}")
+        print(f"  Original    : {saved_paths['original']}")
+        print(f"  Enhanced    : {saved_paths['enhanced']}")
+        print(f"  Comparison  : {comp_path}")
+
+        # -----------------------------------------------------------------------
+        # Optional benchmark
+        # -----------------------------------------------------------------------
+        if args.benchmark:
+            stats = benchmark(model, input_tensor)
+            print()
+            print(f"  [Benchmark — 50 passes]")
+            print(f"  Avg time    : {stats['avg_ms']:.2f} ms/image")
+            print(f"  FPS         : {stats['fps']:.1f}")
+
+        print(SEPARATOR)
+        print()

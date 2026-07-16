@@ -1,0 +1,11 @@
+fname,cnt_foggy,cnt_drishti,delta_cnt_drishti,conf_drishti
+pedestrian_20161201_102527_leftImg8bit.png,4,3,-1,0.591991
+pedestrian_20161212_094945_leftImg8bit.png,9,8,-1,0.715234
+public_20161213_082127_leftImg8bit.png,14,13,-1,0.547456
+public_20161213_082746_leftImg8bit.png,14,13,-1,0.60919
+web_15593947834_c5711418f3_leftImg8bit.png,3,2,-1,0.790774
+web_20080313_Foggy_leftImg8bit.png,5,4,-1,0.649244
+web_3128331518_0a9792c082_leftImg8bit.png,2,1,-1,0.38341
+web_Foggy_Portland_leftImg8bit.png,9,8,-1,0.644965
+pedestrian_20161201_101324_leftImg8bit.png,0,0,0,0.0
+pedestrian_20161201_101436_leftImg8bit.png,4,4,0,0.601007

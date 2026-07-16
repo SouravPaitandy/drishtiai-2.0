@@ -1,0 +1,11 @@
+fname,cnt_foggy,cnt_drishti,delta_cnt_drishti,conf_drishti
+public_20161213_081801_leftImg8bit.png,9,10,1,0.542585
+public_20161213_081942_leftImg8bit.png,2,3,1,0.337835
+public_20161213_082223_leftImg8bit.png,9,10,1,0.451951
+public_20161213_082937_leftImg8bit.png,6,7,1,0.517669
+web_3127505619_8ed5ec8947_leftImg8bit.png,7,8,1,0.486326
+web_3128336934_3757551674_leftImg8bit.png,15,16,1,0.54478
+web_Foggy_Waldinger_leftImg8bit.png,8,9,1,0.527843
+web_img_1055_leftImg8bit.png,9,10,1,0.576624
+web_NCS_20160226072105_leftImg8bit.png,5,6,1,0.633514
+pedestrian_20161201_101324_leftImg8bit.png,0,0,0,0.0

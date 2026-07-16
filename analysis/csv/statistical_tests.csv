@@ -1,0 +1,4 @@
+Comparison,Mean Difference,95% CI Lower,95% CI Upper,Paired t-test p-value,Wilcoxon p-value,Cohen's d,Interpretation
+DrishtiEnhance vs Original Foggy,0.0297,-0.0347,0.0941,0.36615,0.40081,0.0899,Not Significant
+DrishtiEnhance vs FFA-Net,-0.1485,-0.2602,-0.0369,0.00913,0.02253,-0.2594,Significant Degradation
+DrishtiEnhance vs DehazeFormer,-0.2079,-0.3467,-0.0691,0.00332,0.0071,-0.2922,Significant Degradation

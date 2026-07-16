@@ -1,25 +1,31 @@
 import streamlit as st
 from PIL import Image
 from services.enhancement_service import run_enhancement
-from services.model_manager import METHOD_MAP
 
 st.title("✨ Image Enhancement")
-st.write("Upload a foggy image and choose a method to enhance it.")
+st.markdown("Upload a degraded or hazy image to restore visibility using **DrishtiEnhance V1**.")
 
-uploaded_file = st.file_uploader("Upload Image", type=["png", "jpg", "jpeg"])
+uploaded_file = st.file_uploader("Upload Image", type=["png", "jpg", "jpeg"], help="Select a foggy/hazy image for enhancement.")
+
 if uploaded_file:
-    pil_img = Image.open(uploaded_file).convert("RGB")
-    
-    col1, col2 = st.columns([1, 1])
-    with col1:
-        st.image(pil_img, caption="Original Image", use_column_width=True)
-    
-    method = st.selectbox("Select Enhancement Method", options=list(METHOD_MAP.keys()))
-    
-    if st.button("Enhance"):
-        with st.spinner(f"Running {method}..."):
-            enhanced_img, ms = run_enhancement(pil_img, method)
+    try:
+        pil_img = Image.open(uploaded_file).convert("RGB")
+        
+        st.markdown("---")
+        
+        col1, col2 = st.columns(2)
+        with col1:
+            st.markdown("#### Original (Degraded)")
+            st.image(pil_img, use_container_width=True)
             
-        with col2:
-            st.image(enhanced_img, caption=f"Enhanced ({method})", use_column_width=True)
-        st.success(f"Enhancement completed in {ms:.2f} ms")
+            if st.button("Run Enhancement", type="primary"):
+                with st.spinner("Processing image with DrishtiEnhance V1..."):
+                    enhanced_img, ms = run_enhancement(pil_img, "DrishtiEnhance")
+                    
+                with col2:
+                    st.markdown("#### Enhanced (DrishtiEnhance)")
+                    st.image(enhanced_img, use_container_width=True)
+                    st.success(f"Inference completed in **{ms:.2f} ms**")
+                    
+    except Exception as e:
+        st.error(f"Failed to process image. Please upload a valid image file. Error: {str(e)}")

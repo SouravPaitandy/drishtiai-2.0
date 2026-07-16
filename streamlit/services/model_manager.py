@@ -8,20 +8,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from evaluation.evaluator import (
-    OriginalMethod,
-    AODNetWrapper,
-    FFANetWrapper,
-    DehazeFormerWrapper,
-    DrishtiEnhanceMethod
-)
+from evaluation.evaluator import DrishtiEnhanceMethod
 from integration.yolo_wrapper import load_model as load_yolo
 
 METHOD_MAP = {
-    "Original": OriginalMethod,
-    "AOD": AODNetWrapper,
-    "FFA": FFANetWrapper,
-    "DehazeFormer": DehazeFormerWrapper,
     "DrishtiEnhance": DrishtiEnhanceMethod,
 }
 
@@ -36,6 +26,16 @@ def get_enhancement_model(method_name: str):
         raise ValueError(f"Unknown method {method_name}")
     
     model = METHOD_MAP[method_name]()
+    
+    if method_name == "DrishtiEnhance":
+        weights_path = PROJECT_ROOT / "checkpoints" / "drishtienhance" / "best.pt"
+        if weights_path.exists():
+            checkpoint = torch.load(weights_path, map_location=get_device())
+            if 'model_state_dict' in checkpoint:
+                model.model.load_state_dict(checkpoint['model_state_dict'])
+            else:
+                model.model.load_state_dict(checkpoint)
+                
     return model
 
 @st.cache_resource(show_spinner=False)

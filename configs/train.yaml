@@ -1,0 +1,19 @@
+paths:
+  inputs_dir: "data/FoggyDriving/images"
+  targets_dir: "data/FoggyDriving/dehazed_df"
+  checkpoints_dir: "checkpoints/drishtienhance"
+  preview_dir: "outputs/training_preview"
+  curves_dir: "outputs/training_curves"
+  logs_dir: "logs"
+
+training:
+  batch_size: 8
+  epochs: 50          # Stage 2
+  lr: 1e-4
+  weight_decay: 1e-5
+  max_norm: 1.0       # Gradient clipping max norm
+  early_stop_patience: 10
+
+loss:
+  l1_weight: 0.8
+  edge_weight: 0.2

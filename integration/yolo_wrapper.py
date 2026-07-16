@@ -160,7 +160,7 @@ def predict(
               .float()
               .numpy()
         * 255.0
-    ).clip(0, 255).astype(np.uint8)
+    ).clip(0, 255).astype(np.uint8)[..., ::-1] # Swap RGB -> BGR for Ultralytics
 
     results = model.predict(
         source  = np_image,

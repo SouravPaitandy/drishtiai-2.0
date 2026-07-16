@@ -35,10 +35,14 @@ The network should not change:
 Here is EnhancementNet V1.
 
 ```text
-Input
+Input (B, 3, H, W)
    │
    ▼
 Conv 3×3 (3 → 32)
+   │
+ReLU
+   │
+Conv 3×3 (32 → 32)
    │
 ReLU
    │
@@ -55,9 +59,10 @@ Conv 3×3 (32 → 3)
 Residual Addition
 (Output = Input + Learned Residual)
    │
-Clamp / Activation
+Clamp (0, 1)
    │
-Output
+   ▼
+Output (B, 3, H, W)
 ```
 
 That's it.
@@ -66,6 +71,38 @@ That's it.
 - No transformers.
 - No UNet.
 - No encoder-decoder.
+
+### Training Pipeline
+
+```text
+Dataset (FoggyDriving)
+   │
+   ├──▶ Input: Foggy Image (Degraded)
+   │       │
+   │       ▼
+   │   [DrishtiEnhance V1] ──▶ Prediction (Enhanced Image)
+   │                               │
+   └──▶ Target: DehazeFormer ──────┤
+        (Pseudo Ground Truth)      │
+                                   ▼
+                            Loss Calculation
+                        ┌─────────────────────┐
+                        │ 0.8 × L1 Loss       │
+                        │ 0.2 × Edge Loss     │
+                        └──────────┬──────────┘
+                                   │
+                                   ▼
+                           Backpropagation
+                           (Adam Optimizer)
+                                   │
+                                   ▼
+                            Gradient Clipping
+                             (Max Norm 1.0)
+                                   │
+                                   ▼
+                             Weights Update
+```
+
 
 ### Why this architecture?
 

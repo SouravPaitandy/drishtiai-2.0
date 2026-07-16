@@ -40,11 +40,13 @@ DrishtiAI2/
 Follow these steps to set up the local development environment.
 
 1. **Navigate to the project directory:**
+
    ```bash
    cd DrishtiAI2
    ```
 
 2. **Create and activate a virtual environment:**
+
    ```powershell
    # Create a virtual environment
    python -m venv env
@@ -54,10 +56,11 @@ Follow these steps to set up the local development environment.
    ```
 
 3. **Install the dependencies:**
+
    ```bash
    # Upgrade pip
    python -m pip install --upgrade pip
-   
+
    # Install required packages
    pip install -r requirements.txt
    ```
@@ -75,14 +78,18 @@ Follow these steps to set up the local development environment.
 ## 🏋️ Training
 
 ### 1. Image Enhancement Network (DrishtiEnhance)
+
 To train the lightweight enhancement model:
+
 ```bash
 # Note: Update with actual training script path once implemented
 python enhancement_net/train.py --config enhancement_net/configs/default.yaml
 ```
 
 ### 2. YOLO Object Detection
+
 To train the YOLO detection model on your enhanced dataset:
+
 ```bash
 yolo task=detect mode=train data=datasets/data.yaml model=yolov8n.pt epochs=100 imgsz=640
 ```
@@ -92,14 +99,36 @@ yolo task=detect mode=train data=datasets/data.yaml model=yolov8n.pt epochs=100 
 ## 📈 Evaluation
 
 ### Evaluating the Enhancement Model
+
 To calculate image quality metrics (e.g., PSNR, SSIM) or visually inspect the enhanced images:
+
 ```bash
 # Note: Update with actual evaluation script path once implemented
 python enhancement_net/evaluate.py --weights checkpoints/best_enhancement.pt
 ```
 
 ### Evaluating the YOLO Model
+
 To run validation and generate mAP metrics for the object detector:
+
 ```bash
 yolo task=detect mode=val model=runs/detect/train/weights/best.pt data=datasets/data.yaml
 ```
+
+---
+
+## 👥 Research Team
+
+**Lead Researcher & Developer:**
+
+- Sourav Paitandy
+
+**Team Members:**
+
+- Abhijit Kumar Majee
+- Sumit Kumar
+- Supratip Roy
+
+**Project Guide:**
+
+- Mr. Rahul Shyam - Assistant Professor, Dept. of Computer Science and Engineering, NSHM Knowledge Campus, Durgapur
